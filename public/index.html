@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Mineral Identifier — CNN + RRUFF</title>
+  <link rel="stylesheet" href="style.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+</head>
+<body>
+
+  <!-- ═══ HEADER ═══ -->
+  <header class="header">
+    <div class="header-inner">
+      <div>
+        <h1>🪨 AI Mineral Identifier</h1>
+        <p>CNN-based Raman spectral classification · RRUFF database · TensorFlow.js</p>
+      </div>
+      <div id="model-status" class="model-status">
+        <span class="status-dot offline"></span> Initialising…
+      </div>
+    </div>
+  </header>
+
+  <main class="main">
+    <!-- ═══ TABS ═══ -->
+    <nav class="tabs">
+      <button class="tab-btn active" data-tab="tab-train">🧠 Train Model</button>
+      <button class="tab-btn" data-tab="tab-peaks">📍 Enter Peaks</button>
+      <button class="tab-btn" data-tab="tab-spectrum">📈 Paste Spectrum</button>
+      <button class="tab-btn" data-tab="tab-upload">📁 Upload CSV</button>
+      <button class="tab-btn" data-tab="tab-database">🗄️ Database</button>
+    </nav>
+
+    <!-- ═══ TAB: TRAIN ═══ -->
+    <section id="tab-train" class="tab-panel">
+      <div class="card">
+        <h3 class="card-title">🧠 Train CNN Model</h3>
+        <p class="desc">
+          Generate synthetic Raman spectra from the
+          <a href="https://rruff.info" target="_blank" style="color:var(--accent)">RRUFF</a>
+          mineral database, then train a 1D Convolutional Neural Network
+          in your browser. The model learns spectral fingerprints for
+          <strong>30 minerals</strong>.
+        </p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <button id="btn-train" class="btn btn-primary">⚡ Generate Data &amp; Train</button>
+          <button id="btn-retrain" class="btn btn-sm">🔄 Reset &amp; Retrain</button>
+        </div>
+        <div id="training-progress" class="section-gap hidden">
+          <div id="progress-area"></div>
+          <div class="chart-box"><canvas id="training-chart"></canvas></div>
+        </div>
+        <div id="training-done" class="section-gap hidden fade-in">
+          <div id="training-summary" class="training-summary"></div>
+        </div>
+        <div class="info-box" style="margin-top:20px">
+Pipeline:
+  1. Generate 120 synthetic spectra per mineral (30 × 120 = 3 600 total)
+  2. Split 80/20 → 2 880 train + 720 validation
+  3. Build 1D CNN: Conv1D(32)→Conv1D(64)→Conv1D(128)→Dense(64)→Softmax(30)
+  4. Train for 35 epochs with Adam optimiser
+  5. Model saved to browser IndexedDB (persists across refreshes)
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══ TAB: PEAKS ═══ -->
+    <section id="tab-peaks" class="tab-panel hidden">
+      <div class="card">
+        <h3 class="card-title">📍 Enter Raman Peak Positions</h3>
+        <p class="desc">
+          Type peak positions in cm⁻¹ separated by commas. The system generates
+          a synthetic spectrum from your peaks and classifies it with the CNN.
+        </p>
+        <div class="examples">
+          <span>Try:</span>
+          <button class="btn-sm" data-example="quartz">Quartz</button>
+          <button class="btn-sm" data-example="calcite">Calcite</button>
+          <button class="btn-sm" data-example="pyrite">Pyrite</button>
+          <button class="btn-sm" data-example="hematite">Hematite</button>
+          <button class="btn-sm" data-example="anatase">Anatase</button>
+          <button class="btn-sm" data-example="diamond">Diamond</button>
+          <button class="btn-sm" data-example="apatite">Apatite</button>
+        </div>
+        <textarea id="peak-input" rows="3" placeholder="464, 206, 128, 355, 265"></textarea>
+        <button id="btn-identify-peaks" class="btn btn-primary btn-full section-gap" disabled>
+          🔬 Identify Mineral
+        </button>
+      </div>
+    </section>
+
+    <!-- ═══ TAB: SPECTRUM ═══ -->
+    <section id="tab-spectrum" class="tab-panel hidden">
+      <div class="card">
+        <h3 class="card-title">📈 Paste Full Spectrum Data</h3>
+        <p class="desc">
+          One <code>wavenumber, intensity</code> pair per line.
+          The spectrum is preprocessed (interpolated, smoothed, normalised)
+          before CNN classification.
+        </p>
+        <div class="examples">
+          <span>Load:</span>
+          <button class="btn-sm" data-spectrum-example="quartz">Quartz spectrum</button>
+          <button class="btn-sm" data-spectrum-example="calcite">Calcite spectrum</button>
+        </div>
+        <textarea id="spectrum-input" rows="10" placeholder="100, 0.02&#10;150, 0.05&#10;200, 0.80&#10;…"></textarea>
+        <button id="btn-identify-spectrum" class="btn btn-primary btn-full section-gap" disabled>
+          🔬 Analyse Spectrum
+        </button>
+      </div>
+    </section>
+
+    <!-- ═══ TAB: UPLOAD ═══ -->
+    <section id="tab-upload" class="tab-panel hidden">
+      <div class="card">
+        <h3 class="card-title">📁 Upload Spectrum CSV</h3>
+        <p class="desc">
+          Upload a CSV file with two columns: <code>wavenumber, intensity</code>
+        </p>
+        <div id="drop-zone" class="drop-zone">
+          <div class="drop-zone-icon">📄</div>
+          <strong id="file-label">Drop your CSV here or click to browse</strong>
+          <small>.csv or .txt files</small>
+          <input type="file" id="file-input" accept=".csv,.txt" style="display:none" />
+        </div>
+        <button id="btn-browse" class="btn btn-sm btn-full section-gap">Browse Files</button>
+      </div>
+    </section>
+
+    <!-- ═══ TAB: DATABASE ═══ -->
+    <section id="tab-database" class="tab-panel hidden">
+      <div class="card">
+        <h3 class="card-title">🗄️ RRUFF Mineral Database</h3>
+        <p class="desc">
+          Click any mineral to view its reference Raman spectrum and peak data.
+          All data sourced from <a href="https://rruff.info" target="_blank" style="color:var(--accent)">rruff.info</a>.
+        </p>
+        <div id="mineral-grid"></div>
+      </div>
+      <div id="mineral-detail"></div>
+    </section>
+
+    <!-- ═══ RESULTS (shared) ═══ -->
+    <section id="results-section" class="section-gap hidden fade-in">
+      <div class="card">
+        <h3 class="card-title">📈 Spectrum Analysis</h3>
+        <div class="chart-box"><canvas id="result-chart"></canvas></div>
+      </div>
+      <div id="results-container"></div>
+    </section>
+  </main>
+
+  <footer>
+    AI Mineral Identification System Using Raman Spectral Fingerprints ·
+    Data: <a href="https://rruff.info">RRUFF Project</a> ·
+    ML: <a href="https://js.tensorflow.org">TensorFlow.js</a>
+  </footer>
+
+  <!-- ═══ LIBRARIES ═══ -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
